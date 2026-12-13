@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan de construction 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* une maquette plein cadre, le relevé et les réglages posés dessus en cartes sombres */
+:root{color-scheme:dark;--bg:#0a0a0e;--card:rgba(18,18,25,.86);--line:#262630;--ink:#f5f5f7;--mute:#a9a9b4;--accent:#d8244c;--accent-ink:#ff8fb0;--lum:#ffb44a;--prise:#4aa3ff;--display:"Space Grotesk",Inter,system-ui,sans-serif;--body:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{position:relative;height:100%;min-height:560px}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hud{position:absolute;left:28px;top:24px;max-width:min(640px,calc(100% - 56px));pointer-events:none}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-ink)}
+h1{font-family:var(--display);font-size:clamp(26px,3.6vw,40px);line-height:1.05;font-weight:600;letter-spacing:-.02em;margin:8px 0 6px;text-wrap:balance}
+.sub{color:var(--mute);margin:0}
+.layers{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;pointer-events:auto}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip[aria-pressed="false"]{color:#8a8a94;text-decoration:line-through}
+.chip[aria-pressed="false"] i{opacity:.3}
+</style>
+<div class="stage" id="stage">
+  <canvas id="c" role="img" aria-label="Maquette 3D du plan : murs, éclairage, prises et filage jusqu'au panneau"></canvas>
+  <div class="hud">
+    <div class="eyebrow" id="eyebrow"></div>
+    <h1 id="title">Plan de construction 3D</h1>
+    <p class="sub" id="sub"></p>
+    <div class="layers" id="layers" role="group" aria-label="Calques du plan"></div>
+  </div>
+
+<style>
+.side{position:absolute;right:28px;top:24px;bottom:92px;width:280px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;overflow-y:auto;pointer-events:none}
+.side>*{pointer-events:auto;flex:none}
+.facts{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:14px 16px}
+.facts h2,.panel h2{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:0 0 10px}
+.facts select{width:100%;min-height:36px;border:1px solid var(--line);background:#121219;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:500;margin-bottom:12px}
+.facts dl{display:grid;grid-template-columns:1fr auto;gap:6px 14px;margin:0}
+.facts dt{color:var(--mute);font-size:12.5px;display:flex;align-items:center;gap:7px}
+.facts dt i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.facts dd{margin:0;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.stat{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.stat b{color:var(--ink);font-weight:600}
+</style>
+  <div class="side">
+  <aside class="facts" aria-label="Relevé de quantités">
+    <h2>Relevé de quantités</h2>
+    <select id="room" aria-label="Pièce du relevé"></select>
+    <dl>
+      <dt>Surface</dt><dd id="qArea"></dd>
+      <dt><i style="background:var(--lum)"></i>Luminaires</dt><dd id="qLum"></dd>
+      <dt><i style="background:var(--prise)"></i>Prises</dt><dd id="qPrises"></dd>
+      <dt><i style="background:#5fd38a"></i>Interrupteurs</dt><dd id="qSw"></dd>
+      <dt>Circuits</dt><dd id="qCirc"></dd>
+      <dt><i style="background:var(--lum)"></i>Filage éclairage</dt><dd id="qCl"></dd>
+      <dt><i style="background:var(--prise)"></i>Filage prises</dt><dd id="qCp"></dd>
+    </dl>
+    <div class="stat" id="stat">Calcul du plan…</div>
+  </aside>
+
+<style>
+.panel{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+.panel h2{margin:0}
+.row label{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;margin-bottom:4px}
+.row output{font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{min-height:36px;border:1px solid var(--line);background:#121219;border-radius:10px;font-size:12.5px;font-weight:500;padding:7px 10px}
+.btn[aria-pressed="true"]{border-color:var(--accent-ink);color:var(--accent-ink)}
+.btn.wide{grid-column:1 / -1}
+.btn:hover,.chip:hover,.nav button:hover{border-color:#3a3a48}
+</style>
+  <section class="panel" aria-label="Paramètres">
+    <h2>Paramètres</h2>
+    <div class="row"><label for="H">Hauteur des murs <output id="HOut" for="H">3,0 m</output></label><input id="H" type="range" min="2.7" max="4.5" step="0.1" value="3"></div>
+    <div class="row" id="rowS"><label for="S">Espacement des luminaires <output id="SOut" for="S">2,4 m</output></label><input id="S" type="range" min="1.5" max="4" step="0.1" value="2.4"></div>
+    <div class="row" id="rowP"><label for="P">Espacement des prises <output id="POut" for="P">3,6 m</output></label><input id="P" type="range" min="1.8" max="6" step="0.2" value="3.6"></div>
+    <div class="btns"><button class="btn" id="power" type="button" aria-pressed="true">Sous tension</button><button class="btn" id="auto" type="button" aria-pressed="true">Rotation auto</button><button class="btn wide" id="reset" type="button">Réinitialiser</button></div>
+  </section>
+  </div>
+
+<style>
+.nav{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:4px;max-width:calc(100% - 32px);overflow-x:auto;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:5px}
+.nav button{display:flex;align-items:baseline;gap:7px;white-space:nowrap;min-height:40px;border:1px solid transparent;background:transparent;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:500}
+.nav button span{font-family:var(--display);font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.nav button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.nav button[aria-pressed="true"] span{color:#ffd3de}
+.hint{position:absolute;left:28px;bottom:30px;font-size:12px;color:var(--mute);max-width:240px}
+.fail{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:420px;border:1px solid var(--line);background:#15121c;border-radius:16px;padding:20px;text-align:center}
+@media (max-width:1180px){.hint{display:none}}
+@media (max-width:820px){body{overflow:auto}.stage{height:auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 20px}#c{position:relative;height:62vh;min-height:360px;margin:0 -16px;width:calc(100% + 32px)}.hud{position:absolute;left:16px;top:14px}.side{display:contents}.nav{position:static;width:auto;transform:none;max-width:none}.layers,.sub{display:none}}
+</style>
+  <nav class="nav" id="nav" aria-label="Points de vue"></nav>
+  <p class="hint">Clique une pièce pour son relevé. Glisse pour tourner, molette pour zoomer.</p>
+  <div class="fail" id="fail" hidden><strong>La maquette 3D ne peut pas s'afficher ici.</strong><br><span style="color:var(--mute)">WebGL est coupé dans ce navigateur. Ouvre la page dans Chrome ou Edge sur ton poste.</span></div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="plan-data.js"></script>
+<script src="plan.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var grp = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+  var fr = function (v, n) { return v.toFixed(n).replace('.', ','); };
+  var PD = window.PLAN_DATA || {};
+  document.title = PD.title || 'Plan de construction 3D'; $('title').textContent = PD.title || 'Plan de construction 3D'; $('sub').textContent = PD.subtitle || '';
+  $('eyebrow').textContent = PD.sample ? "Plan d'exemple inventé · pas un vrai dossier" : (PD.source ? 'Source : ' + PD.source : 'Plan fourni');
+  var LAYERS = [['murs', 'Murs', '#e2ddd2'], ['structure', 'Structure', '#6f7a88'], ['eclairage', 'Éclairage', '#ffb44a'], ['prises', 'Prises', '#4aa3ff'], ['filage', 'Filage', 'linear-gradient(90deg,#ffb44a 50%,#4aa3ff 50%)'], ['cotes', 'Cotes', '#9c9cab']];
+  var last = null, sel = '';
+
+  function show() {
+    if (!last) return;
+    var R = last.total; last.rooms.forEach(function (r) { if (r.id === sel) R = r; });
+    $('qArea').textContent = fr(R.area, 0) + ' m²'; $('qLum').textContent = R.lum; $('qPrises').textContent = R.prises; $('qSw').textContent = R.sw; $('qCirc').textContent = R.circ;
+    $('qCl').textContent = grp(Math.round(R.cl)) + ' m'; $('qCp').textContent = grp(Math.round(R.cp)) + ' m';
+    var nPlan = 0, nGen = 0; last.rooms.forEach(function (r) { (r.lumPlan ? nPlan++ : nGen++); (r.prisesPlan ? nPlan++ : nGen++); });
+    var src = !nPlan ? 'Appareils générés par espacement.' : (!nGen ? 'Appareils lus du plan.' : 'Appareils : ' + nPlan + ' listes lues du plan, ' + nGen + ' générées par espacement.');
+    $('rowS').hidden = last.rooms.every(function (r) { return r.lumPlan; }); $('rowP').hidden = last.rooms.every(function (r) { return r.prisesPlan; });
+    $('stat').textContent = ''; $('stat').append(src, document.createElement('br'), 'Longueurs géométriques, sans surplus ni chutes.', document.createElement('br'), 'Recalculé en ' + last.ms + ' ms · ' + grp(last.tris) + ' triangles');
+  }
+  function start() {
+    var view = window.Plan3D ? window.Plan3D.mount($('c'), {
+      onStats: function (s) { last = s; show(); },
+      onSelect: function (id) { sel = id; $('room').value = id; show(); }
+    }) : null;
+    window.__view = view;
+    if (!view) { $('fail').hidden = false; $('stat').textContent = 'Plan non calculé.'; return; }
+    var DEF = view.defaults;
+    ['H', 'S', 'P'].forEach(function (k) { $(k).value = DEF[k]; $(k + 'Out').textContent = fr(DEF[k], 1) + ' m'; });
+
+    var o = document.createElement('option'); o.value = ''; o.textContent = 'Tout le bâtiment'; $('room').append(o);
+    view.rooms.forEach(function (r) { var q = document.createElement('option'); q.value = r.id; q.textContent = r.name; $('room').append(q); });
+    $('room').addEventListener('change', function () { sel = this.value; view.select(sel); show(); });
+
+    function setView(i) { view.preset(i); Array.prototype.forEach.call($('nav').children, function (c, j) { c.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); }
+    view.views.forEach(function (name, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+      var n = document.createElement('span'); n.textContent = '0' + (i + 1); b.append(n, document.createTextNode(name));
+      b.addEventListener('click', function () { setView(i); }); $('nav').append(b);
+    });
+    LAYERS.forEach(function (l) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', 'true');
+      var d = document.createElement('i'); d.style.background = l[2]; b.append(d, document.createTextNode(l[1]));
+      b.addEventListener('click', function () { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); view.setLayer(l[0], on); });
+      $('layers').append(b);
+    });
+    var timer = 0;
+    function regen() { clearTimeout(timer); timer = setTimeout(function () { view.setParams({ H: parseFloat($('H').value), S: parseFloat($('S').value), P: parseFloat($('P').value) }); }, 40); }
+    ['H', 'S', 'P'].forEach(function (k) { $(k).addEventListener('input', function () { $(k + 'Out').textContent = fr(parseFloat(this.value), 1) + ' m'; regen(); }); });
+    function toggle(id, fn) { $(id).addEventListener('click', function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on ? 'true' : 'false'); fn(on); }); }
+    toggle('power', function (on) { view.setPower(on); }); toggle('auto', function (on) { view.setAuto(on); });
+    $('reset').addEventListener('click', function () {
+      ['H', 'S', 'P'].forEach(function (k) { $(k).value = DEF[k]; $(k + 'Out').textContent = fr(DEF[k], 1) + ' m'; });
+      view.setParams({ H: DEF.H, S: DEF.S, P: DEF.P });
+      Array.prototype.forEach.call($('layers').children, function (c, j) { c.setAttribute('aria-pressed', 'true'); view.setLayer(LAYERS[j][0], true); });
+      $('power').setAttribute('aria-pressed', 'true'); view.setPower(true);
+      sel = ''; $('room').value = ''; view.select(''); setView(0); show();
+    });
+  }
+  /* les étiquettes sont dessinées avec la police du titre : on l'attend, sans jamais bloquer */
+  var done = false, run = function () { if (!done) { done = true; start(); } };
+  if (document.fonts && document.fonts.load) { document.fonts.load('600 40px "Space Grotesk"').then(run, run); setTimeout(run, 1200); } else run();
+})();
+</script>
+</body>
+</html>
