@@ -9,7 +9,7 @@ import re
 import sys
 
 TYPES = {"win", "door", "gdoor", "garage", "open"}
-KINDS = {"entrepot", "bureau", "reunion", "circulation", "technique", "service", "accueil", "autre"}
+KINDS = {"entrepot", "bureau", "reunion", "circulation", "technique", "service", "accueil", "vente", "cuisine", "sanitaire", "autre"}
 
 
 def load(path):
@@ -107,6 +107,9 @@ def main():
             bz0, bz1 = min(r["z0"] for r in rooms), max(r["z1"] for r in rooms)
             if not (bx0 <= p["x"] <= bx1 and bz0 <= p["z"] <= bz1):
                 errors.append("panel is outside the building")
+    for key in ("fitout", "site"):
+        if key in d and not isinstance(d[key], bool):
+            errors.append("%s must be true or false (false = do not draw that generated context)" % key)
     t = d.get("trunk")
     if t and (t.get("axis") not in ("x", "z") or not isinstance(t.get("at"), (int, float))):
         errors.append("trunk must be {axis: 'x' or 'z', at: number}")

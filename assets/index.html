@@ -116,7 +116,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
   var PD = window.PLAN_DATA || {};
   document.title = PD.title || 'Plan de construction 3D'; $('title').textContent = PD.title || 'Plan de construction 3D'; $('sub').textContent = PD.subtitle || '';
   $('eyebrow').textContent = PD.sample ? "Plan d'exemple inventé · pas un vrai dossier" : (PD.source ? 'Source : ' + PD.source : 'Plan fourni');
-  var LAYERS = [['murs', 'Murs', '#e2ddd2'], ['structure', 'Structure', '#6f7a88'], ['eclairage', 'Éclairage', '#ffb44a'], ['prises', 'Prises', '#4aa3ff'], ['filage', 'Filage', 'linear-gradient(90deg,#ffb44a 50%,#4aa3ff 50%)'], ['cotes', 'Cotes', '#9c9cab']];
+  var LAYERS = [['murs', 'Murs', '#e2ddd2'], ['structure', 'Structure', '#6f7a88'], ['mobilier', 'Aménagement type', '#b08a5e', 'Contexte générique selon le genre de pièce : hors relevé'], ['site', 'Site type', '#6b7280', 'Contexte générique : hors relevé'], ['eclairage', 'Éclairage', '#ffb44a'], ['prises', 'Prises', '#4aa3ff'], ['filage', 'Filage', 'linear-gradient(90deg,#ffb44a 50%,#4aa3ff 50%)'], ['cotes', 'Cotes', '#9c9cab']];
   var last = null, sel = '';
 
   function show() {
@@ -151,7 +151,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
     });
     LAYERS.forEach(function (l) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', 'true');
-      var d = document.createElement('i'); d.style.background = l[2]; b.append(d, document.createTextNode(l[1]));
+      var d = document.createElement('i'); d.style.background = l[2]; b.append(d, document.createTextNode(l[1])); if (l[3]) b.title = l[3];
       b.addEventListener('click', function () { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); view.setLayer(l[0], on); });
       $('layers').append(b);
     });
