@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plan de construction 3D</title>
+<meta name="claude:search" content="Maquette 3D interactive d'un plan de construction : murs, luminaires, prises et filage, avec un relevé de quantités par pièce. On choisit une pièce, des calques et des points de vue. Fond sombre, vue en plan 2D incluse.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
 /* une maquette plein cadre, le relevé et les réglages posés dessus en cartes sombres */
@@ -48,6 +49,7 @@ h1{font-family:var(--display);font-size:clamp(26px,3.6vw,40px);line-height:1.05;
 .facts dl{display:grid;grid-template-columns:1fr auto;gap:6px 14px;margin:0}
 .facts dt{color:var(--mute);font-size:12.5px;display:flex;align-items:center;gap:7px}
 .facts dt i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.facts [hidden]{display:none}
 .facts dd{margin:0;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .stat{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 .stat b{color:var(--ink);font-weight:600}
@@ -61,6 +63,7 @@ h1{font-family:var(--display);font-size:clamp(26px,3.6vw,40px);line-height:1.05;
       <dt><i style="background:var(--lum)"></i>Luminaires</dt><dd id="qLum"></dd>
       <dt><i style="background:var(--prise)"></i>Prises</dt><dd id="qPrises"></dd>
       <dt><i style="background:#5fd38a"></i>Interrupteurs</dt><dd id="qSw"></dd>
+      <dt id="qAutT"><i style="background:#ff4d5e"></i>Urgence et alarme</dt><dd id="qAut"></dd>
       <dt>Circuits</dt><dd id="qCirc"></dd>
       <dt><i style="background:var(--lum)"></i>Filage éclairage</dt><dd id="qCl"></dd>
       <dt><i style="background:var(--prise)"></i>Filage prises</dt><dd id="qCp"></dd>
@@ -116,18 +119,23 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
   var PD = window.PLAN_DATA || {};
   document.title = PD.title || 'Plan de construction 3D'; $('title').textContent = PD.title || 'Plan de construction 3D'; $('sub').textContent = PD.subtitle || '';
   $('eyebrow').textContent = PD.sample ? "Plan d'exemple inventé · pas un vrai dossier" : (PD.source ? 'Source : ' + PD.source : 'Plan fourni');
-  var LAYERS = [['murs', 'Murs', '#e2ddd2'], ['structure', 'Structure', '#6f7a88'], ['mobilier', 'Aménagement type', '#b08a5e', 'Contexte générique selon le genre de pièce : hors relevé'], ['site', 'Site type', '#6b7280', 'Contexte générique : hors relevé'], ['eclairage', 'Éclairage', '#ffb44a'], ['prises', 'Prises', '#4aa3ff'], ['filage', 'Filage', 'linear-gradient(90deg,#ffb44a 50%,#4aa3ff 50%)'], ['cotes', 'Cotes', '#9c9cab']];
+  var LAYERS = [['murs', 'Murs', '#e2ddd2'], ['structure', 'Structure', '#6f7a88'], ['mobilier', 'Mobilier', '#b08a5e', 'Mobilier lu du plan, ou aménagement type selon le genre de pièce : hors relevé'], ['site', 'Site', '#6b7280', 'Contexte générique : hors relevé'], ['eclairage', 'Éclairage', '#ffb44a'], ['prises', 'Prises', '#4aa3ff'], ['securite', 'Sécurité', '#ff4d5e', 'Sortie, urgence et alarme incendie'], ['filage', 'Filage', 'linear-gradient(90deg,#ffb44a 50%,#4aa3ff 50%)'], ['cotes', 'Cotes', '#9c9cab']];
   var last = null, sel = '';
 
   function show() {
     if (!last) return;
     var R = last.total; last.rooms.forEach(function (r) { if (r.id === sel) R = r; });
-    $('qArea').textContent = fr(R.area, 0) + ' m²'; $('qLum').textContent = R.lum; $('qPrises').textContent = R.prises; $('qSw').textContent = R.sw; $('qCirc').textContent = R.circ;
+    $('qArea').textContent = fr(R.area, 0) + ' m²'; $('qLum').textContent = R.lum; $('qPrises').textContent = R.prises; $('qSw').textContent = R.sw; $('qCirc').textContent = R.circ; $('qAut').textContent = R.autres || 0;
+    var NOMS = { '2x4': '2×4', '2x2': '2×2', rond: 'encastré rond', susp: 'suspendu', rail: 'rail', haut: 'grande hauteur', sortie: 'sortie', urgence: 'urgence', fumee: 'fumée', chaleur: 'chaleur', manuel: 'poste manuel', sonore: 'sonore' };
+    var detail = function (keys) { return keys.filter(function (k) { return R.types && R.types[k]; }).map(function (k) { return NOMS[k] + ' : ' + R.types[k]; }).join(' · '); };
+    var tLum = detail(['2x4', '2x2', 'rond', 'susp', 'rail', 'haut']), tAut = detail(['sortie', 'urgence', 'fumee', 'chaleur', 'manuel', 'sonore']), lus = last.rooms.every(function (r) { return r.lumPlan; });
+    $('qLum').title = tLum; $('qAut').title = tAut; $('qAutT').hidden = $('qAut').hidden = !last.total.autres; /* la ligne n'apparaît que si le plan a de ces appareils */
     $('qCl').textContent = grp(Math.round(R.cl)) + ' m'; $('qCp').textContent = grp(Math.round(R.cp)) + ' m';
     var nPlan = 0, nGen = 0; last.rooms.forEach(function (r) { (r.lumPlan ? nPlan++ : nGen++); (r.prisesPlan ? nPlan++ : nGen++); });
     var src = !nPlan ? 'Appareils générés par espacement.' : (!nGen ? 'Appareils lus du plan.' : 'Appareils : ' + nPlan + ' listes lues du plan, ' + nGen + ' générées par espacement.');
     $('rowS').hidden = last.rooms.every(function (r) { return r.lumPlan; }); $('rowP').hidden = last.rooms.every(function (r) { return r.prisesPlan; });
-    $('stat').textContent = ''; $('stat').append(src, document.createElement('br'), 'Longueurs géométriques, sans surplus ni chutes.', document.createElement('br'), 'Recalculé en ' + last.ms + ' ms · ' + grp(last.tris) + ' triangles');
+    $('stat').textContent = ''; if (lus && tLum) $('stat').append(tLum + (tAut ? ' · ' + tAut : ''), document.createElement('br')); /* types lus du plan : visibles, pas seulement au survol */
+    $('stat').append(src, document.createElement('br'), last.arrivee ? 'Filage compté depuis le point d’arrivée, pas depuis le panneau.' : 'Longueurs géométriques, sans surplus ni chutes.', document.createElement('br'), 'Recalculé en ' + last.ms + ' ms · ' + grp(last.tris) + ' triangles');
   }
   function start() {
     var view = window.Plan3D ? window.Plan3D.mount($('c'), {

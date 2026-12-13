@@ -10,7 +10,8 @@
   /* fini de plancher par genre de pièce : [motif, mètres par répétition, couleur, rugosité] */
   var FIN = { entrepot: ['concrete', 4, 0x8a8d90, 0.55], technique: ['concrete', 4, 0x7f8386, 0.6], bureau: ['carpet', 1.2, 0x46505f, 0.95], reunion: ['carpet', 1.2, 0x4a4660, 0.95], circulation: ['vct', 0.6, 0xa2a6a8, 0.45],
     service: ['ceramic', 0.6, 0xbfc4c7, 0.3], cuisine: ['ceramic', 0.6, 0xbfc4c7, 0.3], sanitaire: ['ceramic', 0.6, 0xc4c9cc, 0.3], accueil: ['tile', 1.2, 0xb0b2ae, 0.32], vente: ['tile', 1.2, 0xb4b6b2, 0.32], autre: ['vct', 0.6, 0x9a9ea1, 0.5] };
-  var FIT = true, SITE = true;
+  var FINI = { beton: FIN.entrepot, tapis: FIN.bureau, ceramique: FIN.service, tuile: FIN.accueil, vinyle: FIN.circulation };
+  var FIT = true, SITE = true, ARR = false, MOB = [];
   var ROOMS = [], WALLS = [], PANEL = null, TRUNK = null, ST = { columns: [], beams: [], joists: [] }, TRAYS = [], GEAR = [], DIMS = [], VIEWS = [];
   var BX0 = 0, BZ0 = 0, BX1 = 1, BZ1 = 1, W = 1, D = 1, CX = 0, CZ = 0, NX = 0, NZ = 0;
 
@@ -18,7 +19,7 @@
   function load() {
     if (!DATA || !DATA.rooms || !DATA.rooms.length) return false;
     ROOMS = DATA.rooms.map(function (r) {
-      return { id: String(r.id), name: r.name || String(r.id), x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, kind: r.kind || 'autre', fin: FIN[r.kind] || FIN.autre, col: hex(r.color, (FIN[r.kind] || FIN.autre)[2]), sw: r.sw || [], lum: r.lum || null, prises: r.prises || null };
+      return { id: String(r.id), name: r.name || String(r.id), x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, kind: r.kind || 'autre', fin: FINI[r.fini] || FIN[r.kind] || FIN.autre, col: hex(r.color, (FINI[r.fini] || FIN[r.kind] || FIN.autre)[2]), autres: r.autres || [], sw: r.sw || [], lum: r.lum || null, prises: r.prises || null };
     });
     WALLS = (DATA.walls || []).map(function (w) { return { a: w.a, b: w.b, ext: !!w.ext, o: w.o || [] }; });
     BX0 = Math.min.apply(null, ROOMS.map(function (r) { return r.x0; })); BX1 = Math.max.apply(null, ROOMS.map(function (r) { return r.x1; }));
@@ -29,7 +30,7 @@
     PANEL = { x: p.x, z: p.z };
     TRUNK = DATA.trunk && (DATA.trunk.axis === 'x' || DATA.trunk.axis === 'z') ? { axis: DATA.trunk.axis, at: DATA.trunk.at } : null;
     var s = DATA.structure || {}; ST = { columns: s.columns || [], beams: s.beams || [], joists: s.joists || [] };
-    FIT = DATA.fitout !== false; SITE = DATA.site !== false;
+    FIT = DATA.fitout !== false; SITE = DATA.site !== false; ARR = !!p.arrivee; MOB = DATA.mobilier || [];
     TRAYS = DATA.trays || []; GEAR = DATA.equipment || []; DIMS = DATA.dims || []; VIEWS = DATA.views || [];
     return true;
   }
@@ -42,6 +43,13 @@
     var a = this.b[k] || (this.b[k] = []);
     var c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
     for (var f = 0; f < 6; f++) { var q = QUADS[f], T = [q[0], q[1], q[2], q[0], q[2], q[3]]; for (var i = 0; i < 6; i++) { var p = c[T[i]]; a.push(p[0], p[1], p[2]); } }
+  };
+  /* boîte orientée : origine o, axe unitaire u le long, p = (-uz, ux) en travers */
+  Geo.prototype.obox = function (k, o, u, s0, y0, p0, s1, y1, p1) {
+    var t; if (s0 > s1) { t = s0; s0 = s1; s1 = t; } if (y0 > y1) { t = y0; y0 = y1; y1 = t; } if (p0 > p1) { t = p0; p0 = p1; p1 = t; }
+    var a = this.b[k] || (this.b[k] = []), P = function (q, y, p) { return [o[0] + u[0] * q - u[1] * p, y, o[1] + u[1] * q + u[0] * p]; };
+    var c = [P(s0, y0, p0), P(s1, y0, p0), P(s1, y1, p0), P(s0, y1, p0), P(s0, y0, p1), P(s1, y0, p1), P(s1, y1, p1), P(s0, y1, p1)];
+    for (var f = 0; f < 6; f++) { var q4 = QUADS[f], T = [q4[0], q4[1], q4[2], q4[0], q4[2], q4[3]]; for (var i = 0; i < 6; i++) { var v = c[T[i]]; a.push(v[0], v[1], v[2]); } }
   };
   /* un parcours en segments droits ; rend sa longueur */
   Geo.prototype.run = function (k, pts, th) {
@@ -61,7 +69,7 @@
   }
   /* du panneau jusqu'au premier appareil d'un circuit : montée, puis le tronc s'il y en a un */
   function home(y, k, lane, fx, fz, direct) {
-    var side = lane ? 0.1 : -0.1, px = PANEL.x + (NZ ? side : 0), pz = PANEL.z + (NX ? side : 0), pts = [[px, 2.0, pz], [px, y, pz]];
+    var side = lane ? 0.1 : -0.1, px = PANEL.x + (NZ ? side : 0), pz = PANEL.z + (NX ? side : 0), pts = ARR ? [[px, y, pz]] : [[px, 2.0, pz], [px, y, pz]];
     if (direct || !TRUNK) { go(pts, fx, fz, !!NX); return pts; }
     var lead = 0.22 + (lane ? 0.18 : 0) + k * 0.012, at = TRUNK.at - 0.1 + (lane ? 0.24 : 0) + k * 0.016;
     if (TRUNK.axis === 'x') { var lx = NX ? px + NX * lead : px + k * 0.012; go(pts, lx, pz, true); go(pts, lx, at, false); go(pts, fx, at, true); go(pts, fx, fz, false); }
@@ -78,33 +86,39 @@
   function openings() {
     var out = [];
     WALLS.forEach(function (w) {
-      var ax = w.a[1] === w.b[1] ? 'x' : 'z';
-      w.o.forEach(function (o) { if (o.t === 'win') return; out.push({ ax: ax, x: ax === 'x' ? w.a[0] + o.c : w.a[0], z: ax === 'x' ? w.a[1] : w.a[1] + o.c, w: o.w }); });
+      var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.sqrt(dx * dx + dz * dz) || 1, ax = Math.abs(dx) >= Math.abs(dz) ? 'x' : 'z';
+      w.o.forEach(function (o) { if (o.t === 'win' || o.t === 'vitrage') return; out.push({ ax: ax, x: w.a[0] + dx / len * o.c, z: w.a[1] + dz / len * o.c, w: o.w }); });
     });
     return out;
   }
 
   function wall(G, w, H) {
-    var ax = w.a[1] === w.b[1] ? 'x' : 'z', t = w.ext ? 0.3 : 0.14, key = w.ext ? 'wallE' : 'wallI';
-    var len = ax === 'x' ? w.b[0] - w.a[0] : w.b[1] - w.a[1], e = w.ext ? t / 2 : 0;
-    var at = ax === 'x' ? w.a[1] : w.a[0], out = at <= (ax === 'x' ? CZ : CX) ? -1 : 1;
-    function slab(k, s0, s1, y0, y1, p0, p1) { if (ax === 'x') G.box(k, w.a[0] + s0, y0, p0, w.a[0] + s1, y1, p1); else G.box(k, p0, y0, w.a[1] + s0, p1, y1, w.a[1] + s1); }
+    var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.sqrt(dx * dx + dz * dz); if (len < 1e-6) return;
+    /* repère du mur : u le long, p = (-uz, ux) en travers ; un mur oblique se dessine comme un mur droit */
+    var u = [dx / len, dz / len], t = w.ext ? 0.3 : 0.14, key = w.ext ? 'wallE' : 'wallI', e = w.ext ? t / 2 : 0;
+    var out = (-u[1] * ((w.a[0] + w.b[0]) / 2 - CX) + u[0] * ((w.a[1] + w.b[1]) / 2 - CZ)) >= 0 ? 1 : -1;
+    function slab(k, s0, s1, y0, y1, p0, p1) { G.obox(k, w.a, u, s0, y0, p0, s1, y1, p1); }
     function seg(s0, s1, y0, y1, k, tt) {
       if (s1 - s0 < 1e-4 || y1 - y0 < 1e-4) return;
-      /* mur extérieur : parement d'acier dehors, gypse dedans */
-      if (k === 'wallE' && !tt) { slab('wallE', s0, s1, y0, y1, at + out * (t / 2 - 0.1), at + out * t / 2); slab('wallI', s0, s1, y0, y1, at - out * t / 2, at + out * (t / 2 - 0.1)); return; }
-      tt = tt || t; slab(k, s0, s1, y0, y1, at - tt / 2, at + tt / 2);
+      /* mur extérieur : parement dehors, gypse dedans */
+      if (k === 'wallE' && !tt) { slab('wallE', s0, s1, y0, y1, out * (t / 2 - 0.1), out * t / 2); slab('wallI', s0, s1, y0, y1, -out * t / 2, out * (t / 2 - 0.1)); return; }
+      tt = tt || t; slab(k, s0, s1, y0, y1, -tt / 2, tt / 2);
     }
     /* pied de mur : fondation de béton dehors, plinthe dedans */
     function foot(s0, s1) { if (w.ext) seg(s0, s1, 0, 0.2, 'conc', t + 0.06); else seg(s0, s1, 0, 0.1, 'base', t + 0.02); }
+    function mullions(s0, s1, y0, y1, step) { var n = Math.max(1, Math.round((s1 - s0) / step)); for (var i = 1; i < n; i++) seg(s0 + i * (s1 - s0) / n - 0.02, s0 + i * (s1 - s0) / n + 0.02, y0, y1, 'alu', 0.08); }
     var s = -e;
     w.o.slice().sort(function (p, q) { return p.c - q.c; }).forEach(function (o) {
-      var s0 = o.c - o.w / 2, s1 = o.c + o.w / 2, head = Math.min(o.t === 'garage' ? 3.0 : 2.1, H - 0.25), i, n;
+      var s0 = o.c - o.w / 2, s1 = o.c + o.w / 2, head = Math.min(o.t === 'garage' ? 3.0 : o.t === 'vitrage' ? 2.7 : 2.1, H - 0.25);
       seg(s, s0, 0, H, key); foot(s, s0); seg(s0, s1, head, H, key);
       if (o.t === 'win') {
         seg(s0, s1, 0, 0.9, key); foot(s0, s1); seg(s0, s1, 0.9, head, 'glass', 0.04); seg(s0, s1, 0.9, 0.96, 'frame', t + 0.06);
         seg(s0, s1, head - 0.05, head, 'alu', 0.1); seg(s0, s0 + 0.05, 0.96, head, 'alu', 0.1); seg(s1 - 0.05, s1, 0.96, head, 'alu', 0.1);
-        n = Math.max(1, Math.round(o.w / 1.2)); for (i = 1; i < n; i++) seg(s0 + i * o.w / n - 0.02, s0 + i * o.w / n + 0.02, 0.96, head - 0.05, 'alu', 0.08);
+        mullions(s0, s1, 0.96, head - 0.05, 1.2);
+      }
+      else if (o.t === 'vitrage') { /* mur-rideau : vitré du plancher à la tête, meneaux aux 1,5 m */
+        seg(s0, s1, 0.1, head, 'glass', 0.05); seg(s0, s1, 0, 0.1, 'alu', 0.12); seg(s0, s1, head - 0.06, head, 'alu', 0.12);
+        seg(s0, s0 + 0.05, 0.1, head, 'alu', 0.12); seg(s1 - 0.05, s1, 0.1, head, 'alu', 0.12); mullions(s0, s1, 0.1, head - 0.06, 1.5);
       }
       else if (o.t === 'gdoor') {
         seg(s0, s1, 0, head, 'glass', 0.05); seg(o.c - 0.03, o.c + 0.03, 0, head, 'frame', 0.08);
@@ -115,9 +129,8 @@
         seg(s0 - 0.07, s0, 0, head + 0.07, 'frame', t + 0.06); seg(s1, s1 + 0.07, 0, head + 0.07, 'frame', t + 0.06); seg(s0, s1, head, head + 0.07, 'frame', t + 0.06);
       }
       else if (o.t === 'door') {
-        var d = o.d || 1, hh = head - 0.04;
-        if (ax === 'x') G.box('door', w.a[0] + s0, 0, w.a[1], w.a[0] + s0 + 0.045, hh, w.a[1] + d * o.w);
-        else G.box('door', w.a[0], 0, w.a[1] + s0, w.a[0] + d * o.w, hh, w.a[1] + s0 + 0.045);
+        var d = (Math.abs(u[1]) > Math.abs(u[0]) ? -1 : 1) * (o.d || 1);
+        slab('door', s0, s0 + 0.045, 0, head - 0.04, 0, d * o.w);
         seg(s0 - 0.04, s0, 0, head, 'frame', t + 0.05); seg(s1, s1 + 0.04, 0, head, 'frame', t + 0.05); seg(s0 - 0.04, s1 + 0.04, head, head + 0.04, 'frame', t + 0.05);
       }
       s = s1;
@@ -211,7 +224,7 @@
     G.box('asphalt', BX0 - m, y0, BZ0 - m, BX1 + m, y1, BZ0 - 0.9); G.box('asphalt', BX0 - m, y0, BZ1 + 0.9, BX1 + m, y1, BZ1 + m);
     G.box('asphalt', BX0 - m, y0, BZ0 - 0.9, BX0 - 0.9, y1, BZ1 + 0.9); G.box('asphalt', BX1 + 0.9, y0, BZ0 - 0.9, BX1 + m, y1, BZ1 + 0.9);
     WALLS.forEach(function (w) {
-      if (!w.ext) return; var ax = w.a[1] === w.b[1] ? 'x' : 'z', at = ax === 'x' ? w.a[1] : w.a[0], out = at <= (ax === 'x' ? CZ : CX) ? -1 : 1, gl = 0;
+      if (!w.ext || (w.a[0] !== w.b[0] && w.a[1] !== w.b[1])) return; var ax = w.a[1] === w.b[1] ? 'x' : 'z', at = ax === 'x' ? w.a[1] : w.a[0], out = at <= (ax === 'x' ? CZ : CX) ? -1 : 1, gl = 0;
       function ob(s0, s1, d0, d1, ya, yb, k) { var p0 = at + out * d0, p1 = at + out * d1; if (ax === 'x') G.box(k, w.a[0] + s0, ya, p0, w.a[0] + s1, yb, p1); else G.box(k, p0, ya, w.a[1] + s0, p1, yb, w.a[1] + s1); }
       w.o.forEach(function (o) {
         if (o.t === 'gdoor') gl += o.w;
@@ -226,6 +239,40 @@
     if (best) for (var c = 0.6; c <= best.len - 0.5; c += 2.7) { best.ob(c - 0.05, c + 0.05, 7.4, 12.6, -0.33, -0.324, 'line'); if (c + 2.7 <= best.len - 0.5) best.ob(c + 0.45, c + 2.25, 7.6, 7.76, -0.33, -0.23, 'slab'); }
   }
 
+  /* ---------- appareils lus du plan : un type par symbole, un compte par appareil ---------- */
+  function fixture(G, c, H, isE) {
+    var x = c[0], z = c[1], ty = c[2] || (isE ? 'haut' : '2x4');
+    if (ty === 'haut') { G.box('lumDark', x - 0.25, H - 0.3, z - 0.25, x + 0.25, H - 0.2, z + 0.25); G.box('lum', x - 0.22, H - 0.325, z - 0.22, x + 0.22, H - 0.3, z + 0.22); G.box('struct', x - 0.015, H - 0.2, z - 0.015, x + 0.015, H + 0.05, z + 0.015); }
+    else if (ty === '2x2') { G.box('lumBody', x - 0.31, H - 0.09, z - 0.31, x + 0.31, H - 0.02, z + 0.31); G.box('lum', x - 0.26, H - 0.1, z - 0.26, x + 0.26, H - 0.09, z + 0.26); }
+    else if (ty === 'rond') { G.box('lumBody', x - 0.1, H - 0.05, z - 0.1, x + 0.1, H - 0.01, z + 0.1); G.box('lum', x - 0.07, H - 0.06, z - 0.07, x + 0.07, H - 0.05, z + 0.07); }
+    else if (ty === 'susp') { G.box('struct', x - 0.008, H - 0.9, z - 0.008, x + 0.008, H, z + 0.008); G.box('lumDark', x - 0.18, H - 1.0, z - 0.18, x + 0.18, H - 0.9, z + 0.18); G.box('lum', x - 0.15, H - 1.02, z - 0.15, x + 0.15, H - 1.0, z + 0.15); }
+    else if (ty === 'rail') { /* rail d'éclairage : un seul appareil, des têtes aux 0,6 m */
+      var L = c[3] || 2.4, ax = c[4] === 'z', hx = ax ? 0.025 : L / 2, hz = ax ? L / 2 : 0.025, n = Math.max(2, Math.round(L / 0.6));
+      G.box('lumDark', x - hx, H - 0.12, z - hz, x + hx, H - 0.07, z + hz);
+      for (var i = 0; i < n; i++) { var q = -L / 2 + (i + 0.5) * L / n, px = ax ? x : x + q, pz = ax ? z + q : z; G.box('lumBody', px - 0.05, H - 0.24, pz - 0.05, px + 0.05, H - 0.12, pz + 0.05); G.box('lum', px - 0.04, H - 0.26, pz - 0.04, px + 0.04, H - 0.24, pz + 0.04); }
+    }
+    else { ty = '2x4'; G.box('lumBody', x - 0.61, H - 0.09, z - 0.31, x + 0.61, H - 0.02, z + 0.31); G.box('lum', x - 0.56, H - 0.1, z - 0.26, x + 0.56, H - 0.09, z - 0.02); G.box('lum', x - 0.56, H - 0.1, z + 0.02, x + 0.56, H - 0.09, z + 0.26); }
+    G.box('jbox', x - 0.05, H - 0.02, z - 0.05, x + 0.05, H + 0.07, z + 0.05);
+    return ty;
+  }
+  /* sortie, urgence et alarme incendie : comptés, sans filage */
+  function safety(G, a, H) {
+    var x = a[0], z = a[1], ty = a[2], k = ty === 'sortie' ? 'secVert' : ty === 'urgence' ? 'secViolet' : 'secRouge', yh = Math.min(2.3, H - 0.6);
+    G.box(k, x - 0.13, 0.004, z - 0.13, x + 0.13, 0.012, z + 0.13);
+    if (ty === 'sortie') G.box('secVert', x - 0.18, H - 0.55, z - 0.03, x + 0.18, H - 0.35, z + 0.03);
+    else if (ty === 'urgence') { G.box('secBody', x - 0.18, H - 0.62, z - 0.05, x + 0.18, H - 0.46, z + 0.05); G.box('secViolet', x - 0.16, H - 0.46, z - 0.04, x - 0.06, H - 0.38, z + 0.04); G.box('secViolet', x + 0.06, H - 0.46, z - 0.04, x + 0.16, H - 0.38, z + 0.04); }
+    else if (ty === 'fumee' || ty === 'chaleur') { G.box('secBody', x - 0.08, H - 0.05, z - 0.08, x + 0.08, H, z + 0.08); G.box('secRouge', x - 0.025, H - 0.07, z - 0.025, x + 0.025, H - 0.05, z + 0.025); }
+    else if (ty === 'manuel') G.box('secRouge', x - 0.06, 1.1, z - 0.04, x + 0.06, 1.28, z + 0.04);
+    else G.box('secRouge', x - 0.075, yh, z - 0.05, x + 0.075, yh + 0.16, z + 0.05);
+  }
+  /* mobilier et équipement dessinés sur le plan */
+  function furn(G, m) {
+    var k = m.k || 'autre', h = m.h || (k === 'table' ? 0.75 : k === 'comptoir' ? 0.9 : k === 'frigo' ? 1.9 : k === 'siege' ? 0.45 : k === 'rayon' ? 1.6 : 0.9);
+    if (k === 'table') { G.box('wood', m.x0, h - 0.04, m.z0, m.x1, h, m.z1); var ix = Math.min(0.25, (m.x1 - m.x0) / 3), iz = Math.min(0.25, (m.z1 - m.z0) / 3); G.box('dark', m.x0 + ix, 0, m.z0 + iz, m.x1 - ix, h - 0.04, m.z1 - iz); }
+    else if (k === 'comptoir') { G.box('white', m.x0, 0, m.z0, m.x1, h - 0.04, m.z1); G.box('dark', m.x0 - 0.02, h - 0.04, m.z0 - 0.02, m.x1 + 0.02, h, m.z1 + 0.02); }
+    else G.box(k === 'frigo' ? 'steel' : k === 'siege' ? 'dark' : 'shelf', m.x0, 0, m.z0, m.x1, h, m.z1);
+  }
+
   /* ---------- tout le bâtiment pour un jeu de paramètres ---------- */
   function build(p) {
     var H = p.H, yL = H + 0.05, yP = H + 0.14, G = new Geo(), ops = openings(), rooms = [], nL = 0, nP = 0, gen = 0;
@@ -235,6 +282,7 @@
     WALLS.forEach(function (w) { wall(G, w, H); });
     if (SITE) site(G);
     if (FIT) fitout(G, H, ops);
+    MOB.forEach(function (m) { furn(G, m); });
 
     /* structure : poteaux, poutres, poutrelles */
     ST.columns.forEach(function (c) { G.box('struct', c[0] - 0.1, 0, c[1] - 0.1, c[0] + 0.1, H + 0.1, c[1] + 0.1); G.box('struct', c[0] - 0.2, 0, c[1] - 0.2, c[0] + 0.2, 0.02, c[1] + 0.2); });
@@ -247,13 +295,10 @@
     });
 
     /* panneau, appareillage, chemins de câbles */
-    var hx = NX ? 0.09 : 0.38, hz = NX ? 0.38 : 0.09;
-    G.box('panel', PANEL.x - hx, 1.05, PANEL.z - hz, PANEL.x + hx, 2.0, PANEL.z + hz);
-    if (NX) G.box('accent', PANEL.x + NX * 0.09, 1.2, PANEL.z - 0.28, PANEL.x + NX * 0.105, 1.85, PANEL.z + 0.28);
-    else G.box('accent', PANEL.x - 0.28, 1.2, PANEL.z + NZ * 0.09, PANEL.x + 0.28, 1.85, PANEL.z + NZ * 0.105);
-    /* façade du panneau : porte, loquet, plaque */
-    if (NX) { var pf = PANEL.x + NX * 0.09; G.box('panelDk', pf, 1.1, PANEL.z - 0.34, pf + NX * 0.006, 1.95, PANEL.z + 0.34); G.box('panelLt', pf, 1.48, PANEL.z + 0.3, pf + NX * 0.03, 1.58, PANEL.z + 0.33); G.box('panelLt', pf, 1.89, PANEL.z - 0.1, pf + NX * 0.02, 1.93, PANEL.z + 0.1); }
-    else { var pg = PANEL.z + NZ * 0.09; G.box('panelDk', PANEL.x - 0.34, 1.1, pg, PANEL.x + 0.34, 1.95, pg + NZ * 0.006); G.box('panelLt', PANEL.x + 0.3, 1.48, pg, PANEL.x + 0.33, 1.58, pg + NZ * 0.03); G.box('panelLt', PANEL.x - 0.1, 1.89, pg, PANEL.x + 0.1, 1.93, pg + NZ * 0.02); }
+    if (ARR) G.box('jbox', PANEL.x - 0.15, H - 0.2, PANEL.z - 0.15, PANEL.x + 0.15, H + 0.1, PANEL.z + 0.15); /* point d'arrivée des circuits, pas un panneau */
+    else {
+  
+    }
     GEAR.forEach(function (g) {
       var gy0 = g.y0 || 0, gy1 = g.y1 || 1.6; G.box('panel', g.x0, gy0, g.z0, g.x1, gy1, g.z1); G.box('panelDk', g.x0 - 0.008, gy1 - 0.07, g.z0 - 0.008, g.x1 + 0.008, gy1 - 0.03, g.z1 + 0.008);
       if (gy0 < 0.05) G.box('conc', g.x0 - 0.15, 0, g.z0 - 0.15, g.x1 + 0.15, 0.1, g.z1 + 0.15);
@@ -262,13 +307,13 @@
 
     ROOMS.forEach(function (r) {
       var isE = r.kind === 'entrepot', w = r.x1 - r.x0, d = r.z1 - r.z0, i, j;
-      var R = { id: r.id, name: r.name, area: w * d, lum: 0, prises: 0, sw: r.sw.length, circ: 0, cl: 0, cp: 0, lumPlan: !!r.lum, prisesPlan: !!r.prises };
+      var R = { id: r.id, name: r.name, area: w * d, lum: 0, prises: 0, sw: r.sw.length, circ: 0, cl: 0, cp: 0, autres: 0, types: {}, lumPlan: !!r.lum, prisesPlan: !!r.prises };
       var direct = PANEL.x >= r.x0 - 0.01 && PANEL.x <= r.x1 + 0.01 && PANEL.z >= r.z0 - 0.01 && PANEL.z <= r.z1 + 0.01;
       G.box('f_' + r.id, r.x0, -0.03, r.z0, r.x1, 0, r.z1);
 
       /* luminaires : ceux du plan, sinon une trame serrée par l'espacement demandé */
       var groups = [];
-      if (r.lum) groups = [chain(r.lum.map(function (c) { return [c[0], c[1]]; }), entryX, entryZ)];
+      if (r.lum) groups = [chain(r.lum.map(function (c) { return c.slice(); }), entryX, entryZ)];
       else {
         gen++;
         var S = isE ? p.S * 1.5 : p.S, nx = Math.max(1, Math.round(w / S)), nz = Math.max(1, Math.round(d / S)), rows = [];
@@ -281,11 +326,7 @@
       var all = [];
       groups.forEach(function (order) {
         if (!order.length) return;
-        order.forEach(function (c) {
-          if (isE) { G.box('lumDark', c[0] - 0.25, H - 0.3, c[1] - 0.25, c[0] + 0.25, H - 0.2, c[1] + 0.25); G.box('lum', c[0] - 0.22, H - 0.325, c[1] - 0.22, c[0] + 0.22, H - 0.3, c[1] + 0.22); G.box('struct', c[0] - 0.015, H - 0.2, c[1] - 0.015, c[0] + 0.015, H + 0.05, c[1] + 0.015); }
-          else { G.box('lumBody', c[0] - 0.61, H - 0.09, c[1] - 0.31, c[0] + 0.61, H - 0.02, c[1] + 0.31); G.box('lum', c[0] - 0.56, H - 0.1, c[1] - 0.26, c[0] + 0.56, H - 0.09, c[1] - 0.02); G.box('lum', c[0] - 0.56, H - 0.1, c[1] + 0.02, c[0] + 0.56, H - 0.09, c[1] + 0.26); }
-          G.box('jbox', c[0] - 0.05, H - 0.02, c[1] - 0.05, c[0] + 0.05, H + 0.07, c[1] + 0.05);
-        });
+        order.forEach(function (c) { var ty = fixture(G, c, H, isE); R.types[ty] = (R.types[ty] || 0) + 1; });
         var pts = home(yL, nL++, 0, order[0][0], order[0][1], direct);
         for (i = 1; i < order.length; i++) go(pts, order[i][0], order[i][1], true);
         R.cl += G.run('cl_' + r.id, pts, 0.04); R.circ++; R.lum += order.length; all = all.concat(order);
@@ -331,11 +372,12 @@
         kept.forEach(function (q) { R.cp += G.run('cp_' + r.id, [[q.x, yP, q.z], [q.x, 0.4, q.z]], 0.03); });
         R.circ++;
       }
+      r.autres.forEach(function (a) { safety(G, a, H); R.autres++; R.types[a[2]] = (R.types[a[2]] || 0) + 1; });
       rooms.push(R);
     });
 
-    var tot = { id: '', name: 'Tout le bâtiment', area: 0, lum: 0, prises: 0, sw: 0, circ: 0, cl: 0, cp: 0 };
-    rooms.forEach(function (R) { ['area', 'lum', 'prises', 'sw', 'circ', 'cl', 'cp'].forEach(function (k) { tot[k] += R[k]; }); });
+    var tot = { id: '', name: 'Tout le bâtiment', area: 0, lum: 0, prises: 0, sw: 0, circ: 0, cl: 0, cp: 0, autres: 0, types: {} };
+    rooms.forEach(function (R) { ['area', 'lum', 'prises', 'sw', 'circ', 'cl', 'cp', 'autres'].forEach(function (k) { tot[k] += R[k]; }); Object.keys(R.types).forEach(function (k) { tot.types[k] = (tot.types[k] || 0) + R.types[k]; }); });
     return { G: G, rooms: rooms, total: tot, generated: gen };
   }
 
@@ -350,7 +392,7 @@
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = f1; g.fillStyle = '#f5f5f7'; g.fillText(lines[0], w / 2, lines[1] ? 62 : 58);
     if (lines[1]) { g.font = f2; g.fillStyle = '#b9b9c6'; g.fillText(lines[1], w / 2, 130); }
     var tex = new THREE.CanvasTexture(c); tex.anisotropy = 8; tex.encoding = THREE.sRGBEncoding;
-    var ph = lines[1] ? 1.25 : 0.8, pw = ph * w / h; if (pw > wMax) { ph *= wMax / pw; pw = wMax; }
+    var ph = lines[1] ? 1.25 : 0.8, pw = ph * w / h; if (pw > wMax) { ph *= wMax / pw; pw = wMax; } if (ph < 0.5) { pw *= 0.5 / ph; ph = 0.5; }
     var m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
     m.rotation.x = -Math.PI / 2; m.renderOrder = 4; return m;
   }
@@ -384,9 +426,10 @@
       panel: std(0x4a4f5a, { metalness: 0.5, roughness: 0.5 }), accent: std(0xd8244c, { emissive: lin(0xd8244c), emissiveIntensity: 0.9 }),
       tray: std(0x4b5058, { metalness: 0.6, roughness: 0.5 }),
       lum: std(0xffffff, { emissive: lin(0xfff1d6), emissiveIntensity: 0.25 }),
+      secBody: std(0xe9ecee, { roughness: 0.5 }), secVert: std(0x35d07f, { emissive: lin(0x35d07f), emissiveIntensity: 0.9 }), secRouge: std(0xff4d5e, { emissive: lin(0xff4d5e), emissiveIntensity: 0.8 }), secViolet: std(0xb07cff, { emissive: lin(0xb07cff), emissiveIntensity: 0.8 }),
       prise: std(0x4aa3ff, { emissive: lin(0x4aa3ff), emissiveIntensity: 0.8 }), sw: std(0x5fd38a, { emissive: lin(0x5fd38a), emissiveIntensity: 0.8 })
     };
-    var LAYER = { wallE: 'murs', wallI: 'murs', frame: 'murs', glass: 'murs', door: 'murs', garage: 'murs', conc: 'murs', base: 'murs', alu: 'murs', struct: 'structure', lum: 'eclairage', lumBody: 'eclairage', lumDark: 'eclairage', jbox: 'eclairage', sw: 'eclairage', plateS: 'eclairage', prise: 'prises', plateP: 'prises', tray: 'filage', asphalt: 'site', line: 'site', yellow: 'site' };
+    var LAYER = { wallE: 'murs', wallI: 'murs', frame: 'murs', glass: 'murs', door: 'murs', garage: 'murs', conc: 'murs', base: 'murs', alu: 'murs', struct: 'structure', lum: 'eclairage', lumBody: 'eclairage', lumDark: 'eclairage', jbox: 'eclairage', sw: 'eclairage', plateS: 'eclairage', prise: 'prises', plateP: 'prises', tray: 'filage', asphalt: 'site', line: 'site', yellow: 'site', secBody: 'securite', secVert: 'securite', secRouge: 'securite', secViolet: 'securite' };
     var FITK = ['rackUp', 'rackBeam', 'pallet', 'card', 'wrap', 'shelf', 'wood', 'dark', 'white', 'steel', 'gA', 'gB', 'gC']; FITK.forEach(function (k) { LAYER[k] = 'mobilier'; });
     var CAST = { wallE: 1, wallI: 1, door: 1, garage: 1, struct: 1, panel: 1, conc: 1, yellow: 1 }; FITK.forEach(function (k) { CAST[k] = 1; });
 
@@ -409,8 +452,10 @@
       g.putImageData(id, 0, 0); PAT[kind][1](g, w, r);
       var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (patC[kind] = t);
     }
-    M.wallE.map = pat('siding'); M.slab.map = pat('walk'); M.asphalt.map = pat('asphalt');
-    var UV = { wallE: ['xy', 1.2], slab: ['xz', 1.5], asphalt: ['xz', 4] };
+    /* parement d'acier par défaut ; « neutre » quand les feuilles ne nomment pas le revêtement */
+    if (DATA.cladding === 'neutre') { M.wallE.color = lin(0xd9d6ce); M.wallE.metalness = 0; M.wallE.roughness = 0.9; } else M.wallE.map = pat('siding');
+    M.slab.map = pat('walk'); M.asphalt.map = pat('asphalt');
+    var UV = { wallE: DATA.cladding === 'neutre' ? null : ['xy', 1.2], slab: ['xz', 1.5], asphalt: ['xz', 4] };
     ROOMS.forEach(function (r) { UV['f_' + r.id] = ['xz', r.fin[1]]; });
     /* reflets : une petite boîte à lumière, sans fichier externe */
     try {
@@ -431,7 +476,7 @@
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.34; ground.receiveShadow = true; scene.add(ground);
 
     var model = new THREE.Group(); model.position.set(-CX, 0, -CZ); scene.add(model);
-    var layers = {}; ['base', 'site', 'murs', 'mobilier', 'structure', 'eclairage', 'prises', 'filage', 'cotes'].forEach(function (k) { layers[k] = new THREE.Group(); model.add(layers[k]); });
+    var layers = {}; ['base', 'site', 'murs', 'mobilier', 'structure', 'eclairage', 'prises', 'securite', 'filage', 'cotes'].forEach(function (k) { layers[k] = new THREE.Group(); model.add(layers[k]); });
 
     /* éclairage des pièces, allumé avec « Sous tension » */
     var roomLights = [];
@@ -444,7 +489,7 @@
     /* étiquettes des pièces et cotes : elles ne dépendent pas des paramètres */
     var roomLabels = [];
     ROOMS.forEach(function (r) {
-      var w = r.x1 - r.x0, d = r.z1 - r.z0, m = label([r.name, fr(w * d, w * d < 10 ? 1 : 0) + ' m²'], w - 0.6);
+      var w = r.x1 - r.x0, d = r.z1 - r.z0, tall = d > w * 1.6, m = label([r.name, fr(w * d, w * d < 10 ? 1 : 0) + ' m²'], (tall ? d : w) - 0.6); if (tall) m.rotation.z = Math.PI / 2; /* pièce étroite : l'étiquette suit le long côté */
       /* avec l'aménagement, l'étiquette se range près du mur sud pour rester lisible */
       var lz = FIT && (r.kind === 'bureau' || r.kind === 'reunion' || r.kind === 'accueil') ? Math.max((r.z0 + r.z1) / 2, r.z1 - 0.95) : (r.z0 + r.z1) / 2;
       m.position.set((r.x0 + r.x1) / 2, 0.03, lz); layers.cotes.add(m); roomLabels.push(m);
@@ -479,7 +524,7 @@
         layers[lay].add(mesh); dyn.push(mesh); tris += arr.length / 9;
       });
       roomLights.forEach(function (l) { l.position.set(l.userData.s[0], params.H - 0.5, l.userData.s[1]); });
-      info = { rooms: B.rooms, total: B.total, generated: B.generated, fitout: FIT, site: SITE, tris: Math.round(tris), ms: Math.round(performance.now() - t0) };
+      info = { rooms: B.rooms, total: B.total, generated: B.generated, fitout: FIT, site: SITE, arrivee: ARR, mobilier: MOB.length, tris: Math.round(tris), ms: Math.round(performance.now() - t0) };
       renderer.shadowMap.needsUpdate = true;
       if (api.onStats) api.onStats(info);
     }
@@ -487,7 +532,7 @@
     function applyPower() {
       hemi.intensity = power ? 0.2 : 0.55; sun.intensity = power ? 0.3 : 2.3; sun.color.set(power ? 0x8fa8ff : 0xfff2df); fill.intensity = power ? 0.05 : 0.3;
       M.lum.emissiveIntensity = power ? 2.6 : 0.2; M.lumBody.emissiveIntensity = power ? 0.55 : 0.05;
-      roomLights.forEach(function (l) { l.intensity = power ? 1.45 : 0; });
+      roomLights.forEach(function (l) { l.intensity = power ? 1.15 : 0; }); renderer.toneMappingExposure = power ? 0.8 : 1;
       renderer.shadowMap.needsUpdate = true;
     }
     function applySelect() {
@@ -511,7 +556,7 @@
     function pre(i) {
       var p = PRE[i], s = size();
       if (!p.ortho) return { ortho: false, az: p.az, pol: p.pol, r: p.r * Math.max(1, 1.08 * s.h / s.w), tx: p.t[0], ty: p.t[1], tz: p.t[2] };
-      var wide = s.w > 820, over = wide ? 316 : 0, top = wide ? 178 : 96, bot = wide ? 90 : 12, extra = DIMS.length ? 2.6 : 0.9;
+      var wide = s.w > 820, over = wide ? 316 : 0, top = wide ? 222 : 96, bot = wide ? 90 : 12, extra = DIMS.length ? 2.6 : 0.9;
       var u = Math.max((D + 2.9 + extra) / (s.h - top - bot), (W + 4.6) / (s.w - over - 36)), hh = u * s.h / 2;
       return { ortho: true, az: 0, pol: 0, r: hh / TAN, tx: -1.15 + (s.w / 2 - (s.w - over) / 2) * u, ty: 0, tz: (extra - 2.9) / 2 + (s.h / 2 - (top + (s.h - top - bot) / 2)) * u };
     }

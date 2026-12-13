@@ -8,7 +8,11 @@ import json
 import re
 import sys
 
-TYPES = {"win", "door", "gdoor", "garage", "open"}
+TYPES = {"win", "vitrage", "door", "gdoor", "garage", "open"}
+LUMS = {"2x4", "2x2", "rond", "susp", "rail", "haut"}
+AUTRES = {"sortie", "urgence", "fumee", "chaleur", "manuel", "sonore"}
+FINIS = {"beton", "tapis", "ceramique", "tuile", "vinyle"}
+MOBILIER = {"table", "comptoir", "frigo", "siege", "rayon", "autre"}
 KINDS = {"entrepot", "bureau", "reunion", "circulation", "technique", "service", "accueil", "vente", "cuisine", "sanitaire", "autre"}
 
 
@@ -53,7 +57,17 @@ def main():
             errors.append("room %r: needs x0 < x1 and z0 < z1" % rid)
         if r.get("kind") and r["kind"] not in KINDS:
             warns.append("room %r: unknown kind %r (drawn as 'autre')" % (rid, r["kind"]))
-        for key in ("lum", "prises", "sw"):
+        if r.get("fini") and r["fini"] not in FINIS:
+            errors.append("room %r: fini %r not in %s" % (rid, r["fini"], sorted(FINIS)))
+        for p in r.get("lum") or []:
+            if len(p) > 2 and p[2] not in LUMS:
+                errors.append("room %r: luminaire type %r not in %s" % (rid, p[2], sorted(LUMS)))
+            if len(p) > 2 and p[2] == "rail" and not (len(p) >= 5 and isinstance(p[3], (int, float)) and p[3] > 0 and p[4] in ("x", "z")):
+                errors.append("room %r: a rail is [x, z, 'rail', length, 'x' or 'z']" % rid)
+        for p in r.get("autres") or []:
+            if len(p) < 3 or p[2] not in AUTRES:
+                errors.append("room %r: each 'autres' entry is [x, z, type], type in %s" % (rid, sorted(AUTRES)))
+        for key in ("lum", "prises", "sw", "autres"):
             for p in r.get(key) or []:
                 if not (x0 - 0.01 <= p[0] <= x1 + 0.01 and z0 - 0.01 <= p[1] <= z1 + 0.01):
                     errors.append("room %r: %s point %s is outside the room" % (rid, key, p[:2]))
@@ -69,6 +83,7 @@ def main():
                 continue
             if w > 0.01 and h > 0.01:
                 errors.append("rooms %r and %r overlap by %.2f m2" % (a.get("id"), b.get("id"), w * h))
+    angled = 0
     for n, w in enumerate(d.get("walls") or []):
         try:
             (ax, az), (bx, bz) = w["a"], w["b"]
@@ -76,12 +91,13 @@ def main():
             errors.append("wall %d: a and b must be [x, z]" % n)
             continue
         if ax != bx and az != bz:
-            errors.append("wall %d: not parallel to an axis (%s -> %s); this page draws axis-aligned walls only" % (n, w["a"], w["b"]))
-            continue
-        length = (bx - ax) if az == bz else (bz - az)
-        if length <= 0:
-            errors.append("wall %d: a must be the west or north end (b - a must be positive)" % n)
-            continue
+            length = ((bx - ax) ** 2 + (bz - az) ** 2) ** 0.5  # angled wall: drawn as is, openings measured from a
+            angled += 1
+        else:
+            length = (bx - ax) if az == bz else (bz - az)
+            if length <= 0:
+                errors.append("wall %d: a must be the west or north end (b - a must be positive)" % n)
+                continue
         spans = []
         for o in w.get("o") or []:
             if o.get("t") not in TYPES:
@@ -107,6 +123,17 @@ def main():
             bz0, bz1 = min(r["z0"] for r in rooms), max(r["z1"] for r in rooms)
             if not (bx0 <= p["x"] <= bx1 and bz0 <= p["z"] <= bz1):
                 errors.append("panel is outside the building")
+    if d.get("cladding") not in (None, "parement", "neutre"):
+        errors.append("cladding must be 'parement' or 'neutre'")
+    for i, m in enumerate(d.get("mobilier") or []):
+        try:
+            ok = m["x1"] > m["x0"] and m["z1"] > m["z0"]
+        except Exception:
+            ok = False
+        if not ok or m.get("k", "autre") not in MOBILIER:
+            errors.append("mobilier %d: needs x0 < x1, z0 < z1 and k in %s" % (i, sorted(MOBILIER)))
+    if p and "arrivee" in p and not isinstance(p["arrivee"], bool):
+        errors.append("panel.arrivee must be true or false")
     for key in ("fitout", "site"):
         if key in d and not isinstance(d[key], bool):
             errors.append("%s must be true or false (false = do not draw that generated context)" % key)
@@ -125,7 +152,7 @@ def main():
     area = sum((r["x1"] - r["x0"]) * (r["z1"] - r["z0"]) for r in rooms)
     lum = sum(1 for r in rooms if r.get("lum"))
     pr = sum(1 for r in rooms if r.get("prises"))
-    print("OK     %d rooms, %.1f m2, %d walls, luminaires read from plan in %d room(s), receptacles in %d room(s)" % (len(rooms), area, len(d.get("walls") or []), lum, pr))
+    print("OK     %d rooms, %.1f m2, %d walls (%d angled), luminaires read from plan in %d room(s), receptacles in %d room(s), %d safety device(s), %d furniture item(s)" % (len(rooms), area, len(d.get("walls") or []), angled, lum, pr, sum(len(r.get("autres") or []) for r in rooms), len(d.get("mobilier") or [])))
     return 0
 
 

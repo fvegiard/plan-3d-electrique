@@ -25,7 +25,8 @@ def main():
         print("NO-CHECK playwright is not installed")
         return 3
     os.makedirs(out_dir, exist_ok=True)
-    found = sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome"))
+    roots = ["/opt/pw-browsers", os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""), "/ms-playwright"]
+    found = sorted(p for root in roots if root for p in glob.glob(root + "/chromium-*/chrome-linux*/chrome"))
     errors = []
     with sync_playwright() as pw:
         try:

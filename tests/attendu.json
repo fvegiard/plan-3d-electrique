@@ -1,0 +1,40 @@
+{
+ "exemple": {
+  "area": 540,
+  "autres": 0,
+  "circ": 21,
+  "cl": 313,
+  "cp": 538,
+  "lum": 69,
+  "prises": 62,
+  "sw": 11,
+  "types": {
+   "2x4": 49,
+   "haut": 20
+  }
+ },
+ "types": {
+  "area": 144,
+  "autres": 6,
+  "circ": 3,
+  "cl": 41,
+  "cp": 32,
+  "lum": 8,
+  "prises": 2,
+  "sw": 1,
+  "types": {
+   "2x2": 1,
+   "2x4": 1,
+   "chaleur": 1,
+   "fumee": 1,
+   "haut": 2,
+   "manuel": 1,
+   "rail": 2,
+   "rond": 1,
+   "sonore": 1,
+   "sortie": 1,
+   "susp": 1,
+   "urgence": 1
+  }
+ }
+}
